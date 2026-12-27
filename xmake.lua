@@ -42,6 +42,12 @@ option("adapter_linkage")
     set_description("auto: static on Windows, shared on Unix")
 option_end()
 
+option("gc_sections")
+    set_default(true)
+    set_showmenu(true)
+    set_description("Discard unreferenced linker sections in Linux shared plugins")
+option_end()
+
 -- Cargo targets use a custom build hook, so publish the actual archive
 -- explicitly rather than relying on implicit C/C++ object inheritance.
 rule("octagram.core_link")
@@ -129,6 +135,9 @@ if adapter ~= "none" then
                     target:add("shflags", "-Wl,-z,defs", "-Wl,--exclude-libs,ALL",
                                "-Wl,--version-script=" .. path.absolute(path.join(os.projectdir(), "platform", adapter, "exports.map")),
                                {force = true})
+                    if get_config("gc_sections") ~= false then
+                        target:add("shflags", "-Wl,--gc-sections", {force = true})
+                    end
                 end
             end
         end)

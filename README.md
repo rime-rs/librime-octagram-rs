@@ -81,6 +81,10 @@ EVO 使用相同命令，将 adapter 改为 evo，并指定匹配的 EVO 内核�
 依赖，而不是官方内核。Linux 的 GNU 导出表保留原实验的限制；跨
 平台 ABI 必须针对相应内核验证。
 
+Linux 共享插件默认启用链接器段回收（--gc-sections），仅移除未引用的代码
+和数据段。需要保留这些段用于对照时，可配置 --gc_sections=n；该选项不影响
+Windows 静态适配器、macOS 或 Unix 静态嵌入。
+
 Windows 的 librime 当前采用合并插件方式，因此默认生成
 octagram-official.lib 或 octagram-evo.lib 静态 ABI 适配，以及
 octagram_query_core.lib；宿主链接时需同时链接这两个库，并且
