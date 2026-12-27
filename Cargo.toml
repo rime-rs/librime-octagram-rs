@@ -1,0 +1,20 @@
+[package]
+name = "librime-octagram-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "(Apache-2.0 OR MIT) AND BSD-3-Clause"
+description = "Rust Octagram algorithm core with native librime ABI adapters"
+publish = false
+
+[lib]
+name = "octagram_query_core"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[dependencies]
+yada = { package = "yada-evo", version = "=0.8.0" }

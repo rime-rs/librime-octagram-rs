@@ -1,0 +1,8 @@
+/target/
+/build/
+/.xmake/
+/out/
+*.pdb
+*.ilk
+*.exp
+/__pycache__/
