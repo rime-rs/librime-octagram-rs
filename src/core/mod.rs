@@ -15,12 +15,12 @@ pub const MAX_UNICODE: usize = 8;
 pub use encoding::{encode, next_len, unicode_length};
 pub use lookup::{Match, lookup};
 pub use model::{ModelView, validate_image, validate_model};
-#[cfg(feature = "evo")]
-pub(crate) use scoring::EMPTY_SECTION;
 #[cfg(any(feature = "official", feature = "evo"))]
 pub use scoring::GrammarConfig;
 #[cfg(feature = "official")]
 pub use scoring::query;
+#[cfg(feature = "evo")]
+pub(crate) use scoring::{EMPTY_SECTION, evo_exact_score_iter};
 #[cfg(feature = "evo")]
 pub use scoring::{Section, evo_exact, evo_exact_score, evo_query};
 

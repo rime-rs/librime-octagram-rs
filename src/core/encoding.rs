@@ -20,32 +20,9 @@ impl Encoded {
         self.bytes[self.len] = b;
         self.len += 1;
     }
-    fn push(&mut self, mut u: u32) {
+    fn push(&mut self, u: u32) {
         self.starts[self.count] = self.len as u8;
-        if u < 0x80 {
-            self.put(if u == 0 { 0xe0 } else { u as u8 });
-        } else if (0x4000..0xa000).contains(&u) {
-            if u & 0xff == 0 {
-                self.put(0xe1);
-                self.put(((u >> 8) + 0x40) as u8);
-            } else {
-                self.put(((u >> 8) + 0x40) as u8);
-                self.put(u as u8);
-            }
-        } else {
-            let mut bits: i32 = 32;
-            while bits > 0 && u & 0xfe00_0000 == 0 {
-                bits -= 7;
-                u <<= 7;
-            }
-            let mut n = (bits + 6) / 7;
-            self.put(0xe0 | n as u8);
-            while n > 0 {
-                self.put((((u >> 25) & 0x7f) | 0x80) as u8);
-                u <<= 7;
-                n -= 1;
-            }
-        }
+        write_scalar(u, |byte| self.put(byte));
         self.count += 1;
     }
     pub(super) fn bytes(&self) -> &[u8] {
@@ -180,4 +157,97 @@ pub fn unicode_length(bytes: &[u8], limit: usize) -> usize {
         n += 1;
     }
     n
+}
+
+// Both bounded encoders use precisely the same scalar-to-model byte mapping.
+#[inline(always)]
+fn write_scalar(mut u: u32, mut put: impl FnMut(u8)) {
+    if u < 0x80 {
+        put(if u == 0 { 0xe0 } else { u as u8 });
+    } else if (0x4000..0xa000).contains(&u) {
+        if u & 0xff == 0 {
+            put(0xe1);
+            put(((u >> 8) + 0x40) as u8);
+        } else {
+            put(((u >> 8) + 0x40) as u8);
+            put(u as u8);
+        }
+    } else {
+        let mut bits: i32 = 32;
+        while bits > 0 && u & 0xfe00_0000 == 0 {
+            bits -= 7;
+            u <<= 7;
+        }
+        let mut n = (bits + 6) / 7;
+        put(0xe0 | n as u8);
+        while n > 0 {
+            put((((u >> 25) & 0x7f) | 0x80) as u8);
+            u <<= 7;
+            n -= 1;
+        }
+    }
+}
+
+#[cfg(feature = "evo")]
+pub(super) struct ExactKey {
+    bytes: [u8; MAX_UNICODE * 8],
+    len: usize,
+}
+
+#[cfg(feature = "evo")]
+impl ExactKey {
+    pub(super) fn bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
+/// Encode two independently bounded UTF-8 strings into one stack key.
+/// Exact matching needs no character-boundary table.
+#[cfg(feature = "evo")]
+#[inline]
+pub(super) fn encode_exact_pair(context: &[u8], word: &[u8], limit: usize) -> Option<ExactKey> {
+    let mut key = ExactKey {
+        bytes: [0; MAX_UNICODE * 8],
+        len: 0,
+    };
+    for mut part in [context, word] {
+        let mut count = 0;
+        while !part.is_empty() {
+            if count >= limit {
+                return None;
+            }
+            let (u, n) = next_scalar(part)?;
+            write_scalar(u, |byte| {
+                key.bytes[key.len] = byte;
+                key.len += 1;
+            });
+            part = &part[n..];
+            count += 1;
+        }
+    }
+    Some(key)
+}
+
+#[cfg(all(test, feature = "evo"))]
+mod exact_tests {
+    use super::*;
+    #[test]
+    fn exact_key_preserves_encoding() {
+        for input in ["abc", "输入法", "A😀中é", "\0𠀀文", "abcdefghijk"] {
+            for word in ["x", "世界", "𠀀A", "\0", "abcdefghijk"] {
+                for n in 0..=MAX_UNICODE {
+                    let expected = encode_window(input.as_bytes(), n)
+                        .zip(encode_window(word.as_bytes(), n))
+                        .and_then(|((c, cw), (w, ww))| {
+                            (cw && ww).then(|| [c.bytes(), w.bytes()].concat())
+                        });
+                    let got = encode_exact_pair(input.as_bytes(), word.as_bytes(), n)
+                        .map(|key| key.bytes().to_vec());
+                    assert_eq!(got, expected);
+                }
+            }
+        }
+        assert!(encode_exact_pair(b"a", &[0xff], 8).is_none());
+        assert!(encode_exact_pair(&[0xe4, 0xb8], b"a", 8).is_none());
+    }
 }

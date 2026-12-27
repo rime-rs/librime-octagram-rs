@@ -1,5 +1,5 @@
 use super::borrow_trie;
-use crate::core::{EMPTY_SECTION, GrammarConfig, Section, evo_exact_score, evo_query};
+use crate::core::{EMPTY_SECTION, GrammarConfig, Section, evo_exact_score_iter, evo_query};
 
 // EVO v2: safe section-aware scoring, with precedence by physical section order.
 #[repr(C)]
@@ -113,14 +113,33 @@ pub unsafe extern "C" fn rime_octagram_evo_exact(
         return 0;
     }
     let cfg = unsafe { &*cfg };
-    if ctx.is_null() || w.is_null() || cl > isize::MAX as usize || wl > isize::MAX as usize {
+    if count > 64
+        || views.is_null()
+        || !views.is_aligned()
+        || ctx.is_null()
+        || w.is_null()
+        || cl > isize::MAX as usize
+        || wl > isize::MAX as usize
+    {
         return 0;
     }
-    let Some(Some(score)) = (unsafe {
-        with_evo(views, count, ctx, cl, w, wl, |s, c, w| {
-            evo_exact_score(s, c, w, cfg)
-        })
-    }) else {
+    // SAFETY: as with with_evo, the adapter retains all backing buffers.
+    let views = unsafe { core::slice::from_raw_parts(views, count) };
+    if views
+        .iter()
+        .any(|v| v.array.is_null() || !v.array.is_aligned() || v.size > isize::MAX as usize / 4)
+    {
+        return 0;
+    }
+    let c = unsafe { core::slice::from_raw_parts(ctx, cl) };
+    let word = unsafe { core::slice::from_raw_parts(w, wl) };
+    let sections = views.iter().map(|v| Section {
+        // SAFETY: every array passed the above structural checks and the
+        // caller keeps it alive and immutable for the entire query.
+        trie: unsafe { borrow_trie(v.array, v.size) },
+        constant: v.constant,
+    });
+    let Some(score) = evo_exact_score_iter(sections, c, word, cfg) else {
         return 0;
     };
     unsafe { out.write(score) };

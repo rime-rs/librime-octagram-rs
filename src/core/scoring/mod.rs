@@ -17,7 +17,7 @@ mod evo;
 mod official;
 
 #[cfg(feature = "evo")]
-pub(crate) use evo::EMPTY_SECTION;
+pub(crate) use evo::{EMPTY_SECTION, evo_exact_score_iter};
 #[cfg(feature = "evo")]
 pub use evo::{Section, evo_exact, evo_exact_score, evo_query};
 #[cfg(feature = "official")]

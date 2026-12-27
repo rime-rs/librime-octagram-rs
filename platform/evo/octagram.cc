@@ -10,13 +10,26 @@
 
 namespace rime {
 
-struct GrammarConfig {
+// Private, C-compatible borrow of a mapped Darts section.
+struct RustSectionView {
+  const uint32_t* array;
+  size_t size;
+  int32_t constant;
+};
+
+struct RustGrammarConfig {
   int collocation_max_length = 4;
   int collocation_min_length = 3;
   double collocation_penalty = -12;
   double non_collocation_penalty = -12;
   double weak_collocation_penalty = -24;
   double rear_penalty = -18;
+};
+
+// GrammarConfig is opaque outside this translation unit. Keep the existing
+// Octagram object layout and cache immutable views alongside its owned config.
+struct GrammarConfig : RustGrammarConfig {
+  vector<RustSectionView> rust_sections;
 };
 
 namespace {
@@ -51,6 +64,17 @@ Octagram::Octagram(Config* config,
           db_.reset();
       } else {
         sections_ = db_->all_sections();
+      }
+      // Octagram retains the immutable GramDb for the lifetime of these views.
+      // More than 64 sections still use the existing native fallback.
+      if (db_ && sections_.size() <= 64) {
+        auto& views = config_->rust_sections;
+        views.reserve(sections_.size());
+        for (auto index : sections_) {
+          const auto& section = *db_->sections_[index];
+          views.push_back({static_cast<const uint32_t*>(section.trie.array()),
+                           section.trie.size(), section.constant_value});
+        }
       }
     }
   }
@@ -96,11 +120,9 @@ inline static const char* first_n_unicode(const string& str,
   return p;
 }
 
-// Private, C-compatible borrow of a mapped Darts section.
-struct RustSectionView {const uint32_t* array; size_t size; int32_t constant;};
-extern "C" double rime_octagram_evo_query(const RustSectionView*,size_t,const char*,size_t,const char*,size_t,uint8_t,const GrammarConfig*);
-extern "C" uint8_t rime_octagram_evo_exact(const RustSectionView*,size_t,const char*,size_t,const char*,size_t,const GrammarConfig*,double*);
-static_assert(sizeof(GrammarConfig)==40 && offsetof(GrammarConfig,collocation_penalty)==8);
+extern "C" double rime_octagram_evo_query(const RustSectionView*,size_t,const char*,size_t,const char*,size_t,uint8_t,const RustGrammarConfig*);
+extern "C" uint8_t rime_octagram_evo_exact(const RustSectionView*,size_t,const char*,size_t,const char*,size_t,const RustGrammarConfig*,double*);
+static_assert(sizeof(RustGrammarConfig)==40 && offsetof(RustGrammarConfig,collocation_penalty)==8);
 
 double Octagram::Query(const string& context,
                        const string& word,
@@ -110,13 +132,8 @@ double Octagram::Query(const string& context,
     return config_->non_collocation_penalty;
   }
   if (sections_.size() <= 64) {
-    RustSectionView views[64];
-    size_t n=0;
-    for (auto index: sections_) {
-      const auto& section=*db_->sections_[index];
-      views[n++]={static_cast<const uint32_t*>(section.trie.array()),section.trie.size(),section.constant_value};
-    }
-    return rime_octagram_evo_query(views,n,context.data(),context.size(),word.data(),word.size(),is_rear,config_.get());
+    const auto& views = config_->rust_sections;
+    return rime_octagram_evo_query(views.data(),views.size(),context.data(),context.size(),word.data(),word.size(),is_rear,config_.get());
   }
   // Preserve arbitrary section counts through the original implementation.
   double result = config_->non_collocation_penalty;
@@ -165,14 +182,9 @@ std::optional<double> Octagram::LookupExactCollocation(
   if (!db_ || context.empty() || word.empty())
     return std::nullopt;
   if (sections_.size() <= 64) {
-    RustSectionView views[64];
-    size_t n=0;
-    for (auto index: sections_) {
-      const auto& section=*db_->sections_[index];
-      views[n++]={static_cast<const uint32_t*>(section.trie.array()),section.trie.size(),section.constant_value};
-    }
+    const auto& views = config_->rust_sections;
     double score;
-    if(rime_octagram_evo_exact(views,n,context.data(),context.size(),word.data(),word.size(),config_.get(),&score))
+    if(rime_octagram_evo_exact(views.data(),views.size(),context.data(),context.size(),word.data(),word.size(),config_.get(),&score))
       return score;
     return std::nullopt;
   }

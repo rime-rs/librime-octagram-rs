@@ -1,6 +1,6 @@
 use super::{GrammarConfig, VALUE_SCALE};
 use crate::core::Trie;
-use crate::core::encoding::{encode_window, prefix, suffix};
+use crate::core::encoding::{encode_exact_pair, prefix, suffix};
 
 #[derive(Clone, Copy)]
 pub struct Section<'a> {
@@ -12,7 +12,16 @@ pub(crate) const EMPTY_SECTION: Section<'static> = Section {
     constant: -1,
 };
 pub fn evo_exact(sections: &[Section<'_>], context: &[u8], word: &[u8]) -> i32 {
-    for s in sections.iter().rev() {
+    exact_iter(sections.iter().copied(), context, word)
+}
+
+#[inline]
+fn exact_iter<'a>(
+    sections: impl DoubleEndedIterator<Item = Section<'a>>,
+    context: &[u8],
+    word: &[u8],
+) -> i32 {
+    for s in sections.rev() {
         if let Some(v) = s.trie.exact_match_after(context, word) {
             return if s.constant >= 0 {
                 s.constant
@@ -125,6 +134,17 @@ pub fn evo_exact_score(
     word: &[u8],
     cfg: &GrammarConfig,
 ) -> Option<f64> {
+    evo_exact_score_iter(sections.iter().copied(), context, word, cfg)
+}
+
+/// Lazily borrow only the sections visited by the reverse exact search.
+#[inline]
+pub(crate) fn evo_exact_score_iter<'a>(
+    sections: impl DoubleEndedIterator<Item = Section<'a>>,
+    context: &[u8],
+    word: &[u8],
+    cfg: &GrammarConfig,
+) -> Option<f64> {
     let n = cfg.collocation_max_length.saturating_sub(1).clamp(0, 8) as usize;
     if n == 0
         || context.is_empty()
@@ -134,10 +154,7 @@ pub fn evo_exact_score(
     {
         return None;
     }
-    let (Some((ec, true)), Some((ew, true))) = (encode_window(context, n), encode_window(word, n))
-    else {
-        return None;
-    };
-    let value = evo_exact(sections, ec.bytes(), ew.bytes());
+    let key = encode_exact_pair(context, word, n)?;
+    let value = exact_iter(sections, &[], key.bytes());
     (value >= 0).then(|| value as f64 / VALUE_SCALE + cfg.collocation_penalty)
 }

@@ -139,6 +139,51 @@ mod tests {
     #[cfg(feature = "evo")]
     use crate::core::{Section, evo_exact_score, evo_query};
 
+    #[cfg(feature = "evo")]
+    #[test]
+    fn exact_rejects_invalid_section_without_touching_output() {
+        let bytes = yada::builder::DoubleArrayBuilder::build_dawg(&[("ab", 20_000)]).unwrap();
+        let units: Vec<_> = bytes
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        let cfg = GrammarConfig {
+            collocation_max_length: 3,
+            collocation_min_length: 2,
+            collocation_penalty: -1.,
+            non_collocation_penalty: -10.,
+            weak_collocation_penalty: -5.,
+            rear_penalty: -3.,
+        };
+        let invalid = SectionView {
+            array: core::ptr::null(),
+            size: 1,
+            constant: -1,
+        };
+        let valid = SectionView {
+            array: units.as_ptr(),
+            size: units.len(),
+            constant: -1,
+        };
+        let mut out = f64::NAN;
+        for views in [[invalid, valid], [valid, invalid]] {
+            let found = unsafe {
+                rime_octagram_evo_exact(
+                    views.as_ptr(),
+                    views.len(),
+                    b"a".as_ptr(),
+                    1,
+                    b"b".as_ptr(),
+                    1,
+                    &cfg,
+                    &mut out,
+                )
+            };
+            assert_eq!(found, 0);
+            assert!(out.is_nan());
+        }
+    }
+
     #[test]
     fn native_boundary_matches_safe_core() {
         let bytes = yada::builder::DoubleArrayBuilder::build_dawg(&[
