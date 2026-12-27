@@ -6,6 +6,7 @@
 mod encoding;
 mod lookup;
 mod model;
+#[cfg(any(feature = "official", feature = "evo"))]
 mod scoring;
 
 pub type Trie<'a> = yada::native::NativeDoubleArray<'a>;
@@ -14,15 +15,23 @@ pub const MAX_UNICODE: usize = 8;
 pub use encoding::{encode, next_len, unicode_length};
 pub use lookup::{Match, lookup};
 pub use model::{ModelView, validate_image, validate_model};
+#[cfg(feature = "evo")]
 pub(crate) use scoring::EMPTY_SECTION;
-pub use scoring::{GrammarConfig, Section, evo_exact, evo_exact_score, evo_query, query};
+#[cfg(any(feature = "official", feature = "evo"))]
+pub use scoring::GrammarConfig;
+#[cfg(feature = "official")]
+pub use scoring::query;
+#[cfg(feature = "evo")]
+pub use scoring::{Section, evo_exact, evo_exact_score, evo_query};
 
 #[cfg(test)]
 mod tests {
     use super::encoding::{next_scalar, prefix};
+    #[cfg(any(feature = "official", feature = "evo"))]
     use super::*;
+    #[cfg(any(feature = "official", feature = "evo"))]
     #[test]
-    fn released_yada_builds_and_scores_both_paths() {
+    fn released_yada_builds_and_scores_enabled_paths() {
         let entries = [("ab", 20_000), ("b$", 50_000)];
         let bytes = yada::builder::DoubleArrayBuilder::build_dawg(&entries).unwrap();
         let units: Vec<_> = bytes
@@ -38,21 +47,27 @@ mod tests {
             weak_collocation_penalty: -5.,
             rear_penalty: -3.,
         };
-        assert_eq!(query(&trie, b"a", b"b", false, &cfg), 1.);
-        assert_eq!(query(&trie, b"a", b"b", true, &cfg), 2.);
-        assert_eq!(query(&trie, b"x", b"z", false, &cfg), -10.);
-        let sections = [Section { trie, constant: -1 }];
-        assert_eq!(evo_exact(&sections, b"a", b"b"), 20_000);
-        assert_eq!(evo_query(&sections, b"a", b"b", false, &cfg), 1.);
-        let overridden = [
-            sections[0],
-            Section {
-                trie,
-                constant: 30_000,
-            },
-        ];
-        assert_eq!(evo_exact(&overridden, b"a", b"b"), 30_000);
-        assert_eq!(evo_query(&overridden, b"a", b"b", false, &cfg), 2.);
+        #[cfg(feature = "official")]
+        {
+            assert_eq!(query(&trie, b"a", b"b", false, &cfg), 1.);
+            assert_eq!(query(&trie, b"a", b"b", true, &cfg), 2.);
+            assert_eq!(query(&trie, b"x", b"z", false, &cfg), -10.);
+        }
+        #[cfg(feature = "evo")]
+        {
+            let sections = [Section { trie, constant: -1 }];
+            assert_eq!(evo_exact(&sections, b"a", b"b"), 20_000);
+            assert_eq!(evo_query(&sections, b"a", b"b", false, &cfg), 1.);
+            let overridden = [
+                sections[0],
+                Section {
+                    trie,
+                    constant: 30_000,
+                },
+            ];
+            assert_eq!(evo_exact(&overridden, b"a", b"b"), 30_000);
+            assert_eq!(evo_query(&overridden, b"a", b"b", false, &cfg), 2.);
+        }
     }
 
     #[test]

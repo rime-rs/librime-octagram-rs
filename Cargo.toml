@@ -16,5 +16,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 
+[features]
+default = ["official", "evo"]
+official = []
+evo = []
+
 [dependencies]
 yada = { package = "yada-evo", version = "=0.8.0" }

@@ -21,9 +21,14 @@ function build(target, operation)
     local cargo = assert(find_tool("cargo"), "Cargo and the matching Rust target must be installed")
     local triple = rust_triple(target)
     local profile = is_mode("debug") and "dev" or "release"
-    local targetdir = path.absolute(path.join(os.projectdir(), "build", "cargo"))
+    import("core.project.config")
+    local adapter = config.get("adapter") or "none"
+    local features = (operation == "test" or adapter == "none") and "official,evo" or adapter
+    local variant = features == "official,evo" and "all" or features
+    local targetdir = path.absolute(path.join(os.projectdir(), "build", "cargo", variant))
     local args = {operation, "--locked", "--manifest-path", path.join(os.projectdir(), "Cargo.toml"),
-                  "--target", triple, "--target-dir", targetdir, "--profile", profile}
+                  "--target", triple, "--target-dir", targetdir, "--profile", profile,
+                  "--no-default-features", "--features", features}
     if operation == "build" then
         table.insert(args, "--lib")
     end

@@ -51,6 +51,7 @@ impl Encoded {
     pub(super) fn bytes(&self) -> &[u8] {
         &self.bytes[..self.len]
     }
+    #[cfg(any(test, feature = "official", feature = "evo"))]
     #[inline]
     pub(super) fn min_prefix_bytes(&self, chars: i32) -> usize {
         if chars <= 0 {
@@ -65,6 +66,7 @@ impl Encoded {
 
 // Decode and validate only the requested input window, in one pass. Most IME
 // keys are ASCII or three-byte CJK; do not scan UTF-8 and then decode it again.
+#[cfg(any(test, feature = "official", feature = "evo"))]
 #[inline(always)]
 pub(super) fn next_scalar(data: &[u8]) -> Option<(u32, usize)> {
     let first = *data.first()?;
@@ -108,6 +110,7 @@ pub(super) fn next_scalar(data: &[u8]) -> Option<(u32, usize)> {
         _ => None,
     }
 }
+#[cfg(any(test, feature = "official", feature = "evo"))]
 #[inline]
 pub(super) fn encode_window(mut data: &[u8], limit: usize) -> Option<(Encoded, bool)> {
     let mut value = Encoded::empty();
@@ -121,6 +124,7 @@ pub(super) fn encode_window(mut data: &[u8], limit: usize) -> Option<(Encoded, b
     }
     Some((value, data.is_empty()))
 }
+#[cfg(any(feature = "official", feature = "evo"))]
 pub(super) fn suffix(s: &[u8], n: usize) -> Option<Encoded> {
     let mut p = s.len();
     for _ in 0..n {
@@ -135,6 +139,7 @@ pub(super) fn suffix(s: &[u8], n: usize) -> Option<Encoded> {
     let (v, whole) = encode_window(&s[p..], n)?;
     whole.then_some(v)
 }
+#[cfg(any(test, feature = "official", feature = "evo"))]
 pub(super) fn prefix(s: &[u8], n: usize) -> Option<(Encoded, bool)> {
     encode_window(s, n)
 }

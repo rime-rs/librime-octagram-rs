@@ -7,8 +7,8 @@ Octagram 的 Rust 算法核心与两套原生 librime ABI 适配层。基于
 
 ## 目录
 
-- src/core/：纯安全 Rust 算法层，负责编码、模型校验、索引查询、评分；禁止 unsafe。
-- src/ffi/：两套原生适配共用的 C ABI 边界，负责裸指针校验、借用及返回值转换。
+- src/core/：纯安全 Rust 算法层，负责编码、模型校验、索引查询、评分；禁止 unsafe。评分的 official 和 EVO 实现在 scoring/ 下独立组织。
+- src/ffi/：共享 C ABI 边界，负责裸指针校验、借用及返回值转换；各内核专用入口独立组织。
 - platform/official/：原版 librime 的 C++ ABI 适配。
 - platform/evo/：EVO 内核的 C++ ABI 适配。
 - tests/：前一轮 ABI 和查询比对的测试驱动源码（Linux 专用测试依赖原内核）。
@@ -52,6 +52,23 @@ xmake build octagram-core-ffi-test
 xmake run octagram-core-ffi-test
 ```
 
+### 条件编译
+
+Cargo 的 official 与 evo features 可以独立或同时启用；公共编码、模型
+校验及索引查询不受影响。Xmake 自动映射：
+
+| Xmake 参数 | Cargo features |
+| --- | --- |
+| --adapter=none | official, evo |
+| --adapter=official | official |
+| --adapter=evo | evo |
+| octagram-core-test 目标 | official, evo（始终） |
+
+不同组合的 Cargo 构建缓存分别存放。调试时也可以直接运行
+`cargo test --no-default-features --features official` 或
+`cargo test --no-default-features --features evo`；Cargo 默认启用两者。
+不启用任何 feature 时仅构建公共核心与公共 FFI。
+
 构建官方 ABI 适配（将路径替换为匹配的内核源码、生成的配置头和
 依赖头文件；Linux/macOS 必须使用同一 C++ ABI 的 librime 动态库）：
 
@@ -80,3 +97,9 @@ EVO 使用上述钉住的内核源码及不启用日志的编译专用配置头�
 源码编译和归档。Rust 1.85 与 Xmake Release 的 4 项单元测试（含 FFI 与安全核心评分逐位对照）、C++ 调用 Rust 静态库的
 编码与输入校验 FFI 冒烟测试、严格 Clippy 均通过。未对 Windows 进行载入及逐位评分 ABI 对照，也未在
 此次迁移中验证 Unix shared 目标；此前 Linux 对照结果保留在原实验目录。
+
+条件编译复验：Windows x64 / MSVC 2022，Rust 1.85 的公共、official、EVO
+及双 feature 四种组合分别通过 3、4、4、4 项测试，四种组合严格 Clippy
+均通过。Xmake 的 official、EVO、none 三种 Release 构建及 official/EVO
+的 C++ FFI 冒烟测试通过；检查 Rust 静态库定义的 rime_octagram_* 符号，
+三种模式分别含 7、8、9 个入口，且切换回 official 后仍仅含 7 个入口。
